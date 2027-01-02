@@ -235,6 +235,24 @@ def test_wan_det_linear_batch_invariance(width):
         _assert_bytes(dxs, dxb[idx : idx + 1])
 
 
+def test_wan_timestep_mlp_rounds_before_silu():
+    # 1 + 2**-8 is halfway between adjacent BF16 values and rounds to 1.
+    # Applying SiLU before that rounding gives a different BF16 result.
+    x = torch.zeros(1, WAN_FREQ_DIM, device="cuda", dtype=torch.bfloat16)
+    x[0, 0] = 1
+    w1 = torch.zeros(16, WAN_FREQ_DIM, device="cuda", dtype=x.dtype)
+    w1[:, 0] = 1
+    b1 = torch.full((16,), 2**-8, device="cuda", dtype=x.dtype)
+    w2 = torch.eye(16, device="cuda", dtype=x.dtype)
+    expected = F.silu(F.linear(x, w1, b1))
+    _assert_bytes(WanTimestepMLPCudaOp()(x, w1, b1, w2, None), expected)
+    for dtype in (torch.bfloat16, torch.float64):
+        ref = wan_timestep_mlp_reference_fp64(
+            x.to(dtype), w1.to(dtype), b1.to(dtype), w2.to(dtype), None
+        )
+        _assert_bytes(ref.bfloat16(), expected)
+
+
 @pytest.mark.parametrize("width", WAN_TIMESTEP_WIDTHS)
 def test_wan_timestep_mlp_and_time_proj_vs_fp64(width):
     g = torch.Generator(device="cuda").manual_seed(2026 + width)

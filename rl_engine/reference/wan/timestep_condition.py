@@ -206,7 +206,11 @@ def wan_timestep_mlp_reference_fp64(
     b2: torch.Tensor | None,
 ) -> torch.Tensor:
     """Independent FP64 golden for ``linear_2(silu(linear_1(features)))``."""
-    h = wan_det_linear_reference_fp64(features, w1, b1, silu=True)
+    h = wan_det_linear_reference_fp64(features, w1, b1)
+    # FP64 gradient probes use promoted copies of the Wan BF16 weights.
+    dtype = torch.bfloat16 if w1.dtype == torch.float64 else w1.dtype
+    h = h.to(dtype).double()
+    h = h * torch.sigmoid(h)
     b2_d = None if b2 is None else b2.double()
     return F.linear(h, w2.double(), b2_d)
 

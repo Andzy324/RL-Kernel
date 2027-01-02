@@ -13,7 +13,7 @@ Components:
 - :class:`WanDetLinearCudaOp`: ``_C.wan_det_linear_{forward,backward_input,backward_weight}``
   with warp ``mma.sync`` BF16 forward (FP32 accumulate, optional FP32 output before cast),
   64-row-chunked left-fold ``d_input``, and ascending-row ``d_weight``/``d_bias``.
-- :class:`WanTimestepMLPCudaOp`: ``linear_1 (SiLU) -> linear_2``.
+- :class:`WanTimestepMLPCudaOp`: ``linear_1 -> SiLU -> linear_2``.
 - :class:`WanTimeProjCudaOp`: ``SiLU -> time_proj``.
 - :class:`WanTimestepConditionCudaOp`: full ``timestep -> (temb, timestep_proj)``.
 """
@@ -304,7 +304,8 @@ class WanTimestepMLPCudaOp:
         *,
         out_fp32: bool = False,
     ) -> torch.Tensor:
-        h = self.linear(features, w1, b1, activation=ACT_SILU, out_fp32=False)
+        # Diffusers rounds linear_1 to the weight dtype before SiLU.
+        h = strict_silu(self.linear(features, w1, b1))
         return self.linear(h, w2, b2, activation=ACT_NONE, out_fp32=out_fp32)
 
 
